@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Submit a BCCB Menu</title>
+<!--
+  BCCB menu upload page — PORTRAIT. Made 2026-12-11 from AVAH's submit.html
+  for the BCCB test run. Full record: signage/bccb-test-plan.md.
+
+  The same file works in two places:
+    - TEST:  committed to the bshcrepo/signage repo as bccb-test-upload.html
+    - LATER: pasted into a Weebly "Embed Code" element on bshtools.com
+             (steps in signage/bccb-weebly-handoff.md)
+
+  Staff pick a day, attach up to three images, and submit. The page resizes
+  each image to exactly 1080 wide x 1920 tall (portrait) in the browser before
+  sending, so the BCCB screens always get a correctly shaped menu no matter
+  what the original was, and so the upload stays small.
+
+  It posts to the BCCB TEST Apps Script web app ("BCCB TEST – Menu upload"),
+  which puts each image on the right slide of the right BCCB TEST deck. It
+  does NOT post to AVAH's script. Staff need no Google account.
+
+  What is different from AVAH's submit.html:
+    - ENDPOINT is the BCCB test script
+    - OUT_W / OUT_H are 1080 x 1920 (portrait) instead of 1920 x 1080
+    - preview thumbnails are tall instead of wide
+    - the wrong-shape warning and the note give portrait advice
+    - the heading says BCCB, so it cannot be mistaken for AVAH's page
+    - the success message no longer promises the screen updates "shortly";
+      when a saved menu reaches the screen depends on the sign's reload
+      timing (see bccb-test-plan.md)
+
+  The passcode is NOT in this file. Staff type it; the script checks it.
+-->
+<style>
+  :root {
+    --ink:      #2b2b2b;
+    --muted:    #6b6b6b;
+    --line:     #d9d4cc;
+    --deep:     #7b1e22;
+    --deep-dk:  #611418;
+    --cream:    #fdfaf4;
+    --ok:       #1f7a3d;
+    --bad:      #a3242a;
+    --radius:   10px;
+  }
+
+  * { box-sizing: border-box; }
+
+  .menu-submit {
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--ink);
+    max-width: 620px;
+    margin: 0 auto;
+    padding: 4px;
+  }
+
+  .menu-submit h2 {
+    font-size: 1.45rem;
+    margin: 0 0 4px;
+  }
+
+  .menu-submit .lede {
+    color: var(--muted);
+    margin: 0 0 22px;
+    font-size: 0.95rem;
+  }
+
+  .menu-submit label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+
+  .menu-submit .field { margin-bottom: 18px; }
+
+  .menu-submit input[type=text],
+  .menu-submit input[type=password],
+  .menu-submit select {
+    width: 100%;
+    padding: 11px 12px;
+    font: inherit;
+    color: var(--ink);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  .menu-submit input:focus,
+  .menu-submit select:focus,
+  .menu-submit button:focus-visible {
+    outline: 3px solid rgba(123, 30, 34, 0.35);
+    outline-offset: 1px;
+  }
+
+  .menu-submit .meals {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--cream);
+    padding: 16px 16px 4px;
+    margin-bottom: 20px;
+  }
+
+  .menu-submit .meals > p {
+    margin: 0 0 14px;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+
+  .menu-submit .meal {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+  }
+  .menu-submit .meal:first-of-type { border-top: 0; }
+
+  .menu-submit .meal .name {
+    font-weight: 600;
+    width: 86px;
+    flex: none;
+  }
+
+  .menu-submit .meal input[type=file] {
+    font: inherit;
+    font-size: 0.86rem;
+    min-width: 0;
+    flex: 1;
+  }
+
+  /* Tall preview, the same shape as the portrait screen (9:16). */
+  .menu-submit .thumb {
+    width: 45px;
+    height: 80px;
+    flex: none;
+    border-radius: 5px;
+    border: 1px solid var(--line);
+    background: #000 center/contain no-repeat;
+    display: none;
+  }
+  .menu-submit .thumb.on { display: block; }
+
+  .menu-submit button {
+    font: inherit;
+    font-weight: 600;
+    color: #fff;
+    background: var(--deep);
+    border: 0;
+    border-radius: var(--radius);
+    padding: 13px 26px;
+    cursor: pointer;
+    width: 100%;
+  }
+  .menu-submit button:hover:not(:disabled) { background: var(--deep-dk); }
+  .menu-submit button:disabled { opacity: 0.55; cursor: default; }
+
+  .menu-submit .status {
+    margin-top: 16px;
+    padding: 13px 15px;
+    border-radius: var(--radius);
+    font-size: 0.95rem;
+    display: none;
+    white-space: pre-line;
+  }
+  .menu-submit .status.on { display: block; }
+  .menu-submit .status.working { background: #f1efe9; color: var(--muted); }
+  .menu-submit .status.good    { background: #e8f4ec; color: var(--ok); }
+  .menu-submit .status.bad     { background: #faecec; color: var(--bad); }
+
+  .menu-submit .warn {
+    display: none;
+    margin: 0 0 10px 98px;
+    padding: 9px 12px;
+    background: #fdf3e3;
+    border-left: 3px solid #c58a1a;
+    border-radius: 0 6px 6px 0;
+    font-size: 0.85rem;
+    color: #7a5410;
+  }
+  .menu-submit .warn.on { display: block; }
+
+  .menu-submit .note {
+    margin-top: 20px;
+    font-size: 0.85rem;
+    color: var(--muted);
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+  }
+</style>
+</head>
+<body>
+
+<div class="menu-submit">
+  <h2>Submit a BCCB Menu</h2>
+  <p class="lede">Choose the day, attach the menu pictures, and send. They go up on the
+     BCCB dining room screens.</p>
+
+  <form id="f" autocomplete="off">
+    <div class="field">
+      <label for="who">Your name</label>
+      <input type="text" id="who" required maxlength="60" placeholder="e.g. Liana Romano">
+    </div>
+
+    <div class="field">
+      <label for="day">Which day of the month is this menu for?</label>
+      <select id="day" required></select>
+    </div>
+
+    <div class="meals">
+      <p>Attach whichever meals you have. You can send one, two or all three,
+         and come back later to change any of them.</p>
+
+      <div class="meal">
+        <span class="name">Breakfast</span>
+        <input type="file" accept="image/*" data-meal="Breakfast">
+        <span class="thumb"></span>
+      </div>
+      <div class="warn"></div>
+      <div class="meal">
+        <span class="name">Lunch</span>
+        <input type="file" accept="image/*" data-meal="Lunch">
+        <span class="thumb"></span>
+      </div>
+      <div class="warn"></div>
+      <div class="meal">
+        <span class="name">Dinner</span>
+        <input type="file" accept="image/*" data-meal="Dinner">
+        <span class="thumb"></span>
+      </div>
+      <div class="warn"></div>
+    </div>
+
+    <div class="field">
+      <label for="code">Passcode</label>
+      <input type="password" id="code" required maxlength="40"
+             placeholder="Ask IT if you do not have this">
+    </div>
+
+    <button type="submit" id="go">Send to the screen</button>
+  </form>
+
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+
+  <p class="note">
+    The small picture next to each meal is exactly what will appear on the
+    screen. The BCCB screens stand tall, so the best menus are 1080 wide by
+    1920 tall. Wider pictures still work, but show with black bars above and
+    below.
+  </p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---- BCCB TEST web app ----------------------------------------------------
+  // The /exec url of the "BCCB TEST – Menu upload" Apps Script project.
+  // NOT AVAH's. If this ever points at AVAH's script, BCCB uploads would land
+  // on AVAH's live dining room screen.
+  var ENDPOINT = 'https://script.google.com/macros/s/AKfycbzATuwDC6wVMyVm1isdJFcGBbpj16LumEXHXAAAMKTjAwSf9kbh-aynoJ-C1yMSMP1k/exec';
+  // --------------------------------------------------------------------------
+
+  // Portrait: 1080 wide x 1920 tall.
+  var OUT_W = 1080, OUT_H = 1920, QUALITY = 0.86;
+
+  var form   = document.getElementById('f');
+  var daySel = document.getElementById('day');
+  var btn    = document.getElementById('go');
+  var status = document.getElementById('status');
+
+  // Day list, defaulting to today.
+  for (var d = 1; d <= 31; d++) {
+    var o = document.createElement('option');
+    o.value = d;
+    o.textContent = d;
+    daySel.appendChild(o);
+  }
+  daySel.value = new Date().getDate();
+
+  function say(kind, text) {
+    status.className = 'status on ' + kind;
+    status.textContent = text;
+  }
+
+  /**
+   * Draws the chosen file onto a 1080x1920 black canvas, scaled to fit whole
+   * so nothing is ever cut off, and hands back a JPEG data url.
+   */
+  function toBoardImage(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error('could not read that file')); };
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = function () { reject(new Error('that file is not an image')); };
+        img.onload = function () {
+          var c = document.createElement('canvas');
+          c.width = OUT_W;
+          c.height = OUT_H;
+          var ctx = c.getContext('2d');
+          ctx.fillStyle = '#000';
+          ctx.fillRect(0, 0, OUT_W, OUT_H);
+
+          var s = Math.min(OUT_W / img.width, OUT_H / img.height);
+          var w = img.width * s, h = img.height * s;
+          ctx.drawImage(img, (OUT_W - w) / 2, (OUT_H - h) / 2, w, h);
+
+          resolve({ url: c.toDataURL('image/jpeg', QUALITY),
+                    w: img.width, h: img.height });
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // Live preview, so what they see is what the screen gets.
+  Array.prototype.forEach.call(form.querySelectorAll('input[type=file]'), function (input) {
+    input.addEventListener('change', function () {
+      var thumb = input.parentNode.querySelector('.thumb');
+      var warn  = input.parentNode.nextElementSibling;
+      if (!input.files || !input.files[0]) {
+        thumb.className = 'thumb';
+        warn.className = 'warn';
+        input._dataUrl = null;
+        return;
+      }
+      toBoardImage(input.files[0]).then(function (out) {
+        input._dataUrl = out.url;
+        thumb.style.backgroundImage = 'url(' + out.url + ')';
+        thumb.className = 'thumb on';
+
+        // The screen is tall (9:16). Say so now rather than letting them find
+        // out when it is on the wall.
+        var ratio = out.w / out.h;
+        var want = OUT_W / OUT_H;
+        if (Math.abs(ratio - want) > 0.08) {
+          warn.textContent = (ratio > want
+              ? 'This picture is wider than the screen, so it will show with black bars above and below. '
+              : 'This picture is even taller and narrower than the screen, so it will show with black bars down both sides. ')
+            + 'It is ' + out.w + ' by ' + out.h + '. To fill the screen, ask the '
+            + 'AI for 1080 wide by 1920 tall, 9:16 portrait (tall), with the sections '
+            + 'stacked top to bottom rather than side by side. You can still send it as it is.';
+          warn.className = 'warn on';
+        } else {
+          warn.className = 'warn';
+        }
+      }).catch(function (err) {
+        input._dataUrl = null;
+        thumb.className = 'thumb';
+        warn.className = 'warn';
+        say('bad', 'Sorry — ' + err.message + '. Please choose a different file.');
+      });
+    });
+  });
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+
+    var inputs = Array.prototype.filter.call(
+      form.querySelectorAll('input[type=file]'),
+      function (i) { return i._dataUrl; });
+
+    if (!inputs.length) {
+      say('bad', 'Please attach at least one menu picture.');
+      return;
+    }
+
+    btn.disabled = true;
+    var done = [], failed = [];
+
+    // One request per meal, in turn. If one fails the others still go up.
+    inputs.reduce(function (chain, input) {
+      return chain.then(function () {
+        var meal = input.getAttribute('data-meal');
+        say('working', 'Sending ' + meal.toLowerCase() + '…');
+
+        var body = new URLSearchParams();
+        body.set('passcode',  document.getElementById('code').value);
+        body.set('submitter', document.getElementById('who').value);
+        body.set('day',       daySel.value);
+        body.set('meal',      meal);
+        body.set('data',      input._dataUrl.split(',')[1]);
+
+        // No custom headers, so the browser sends this without a preflight.
+        return fetch(ENDPOINT, { method: 'POST', body: body })
+          .then(function (r) { return r.json(); })
+          .then(function (res) {
+            if (res && res.ok) done.push(meal);
+            else failed.push(meal + ' — ' + ((res && res.error) || 'unknown problem'));
+          })
+          .catch(function () {
+            failed.push(meal + ' — could not reach the server');
+          });
+      });
+    }, Promise.resolve()).then(function () {
+      btn.disabled = false;
+
+      if (done.length && !failed.length) {
+        say('good', 'Done. ' + done.join(' and ') + ' for day ' + daySel.value +
+                    ' ' + (done.length > 1 ? 'are' : 'is') + ' saved to the BCCB board.');
+        form.reset();
+        daySel.value = new Date().getDate();
+        Array.prototype.forEach.call(form.querySelectorAll('.thumb'), function (t) {
+          t.className = 'thumb';
+        });
+        Array.prototype.forEach.call(form.querySelectorAll('.warn'), function (t) {
+          t.className = 'warn';
+        });
+        Array.prototype.forEach.call(form.querySelectorAll('input[type=file]'), function (i) {
+          i._dataUrl = null;
+        });
+      } else if (done.length) {
+        say('bad', 'Partly done.\nSent: ' + done.join(', ') +
+                   '\nNot sent: ' + failed.join('; '));
+      } else {
+        say('bad', 'Nothing was sent.\n' + failed.join('\n'));
+      }
+    });
+  });
+})();
+</script>
+
+</body>
+</html>
